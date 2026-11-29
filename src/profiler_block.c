@@ -9,15 +9,25 @@ typedef struct {
    profiler_t profiler;
    int profile_min;
    int profile_max;
-   address_t profile_counts[OTHER_CONTEXT + 1];
+   int memory_size;
+   address_t *profile_counts;
    int last_opcode;
    cpu_emulator_t *em;
 } profiler_block_t;
 
-static void p_init(void *ptr, cpu_emulator_t *em) {
+static void p_init(void *ptr, cpu_emulator_t *em, int memory_size) {
    profiler_block_t *instance = (profiler_block_t *)ptr;
-   memset((void *)instance->profile_counts, 0, sizeof(instance->profile_counts));
-   instance->profile_counts[OTHER_CONTEXT].flags = 1;
+
+   // calloc zeroes the array here, hopefully avoiding page commits
+   instance->profile_counts = (address_t *)calloc(memory_size + 1, sizeof(address_t));
+
+   instance->memory_size                  = memory_size;
+   if (instance->profile_max >= instance->memory_size)
+      instance->profile_max = instance->memory_size - 1;
+   if (instance->profile_min >= instance->memory_size)
+      instance->profile_min = instance->memory_size - 1;
+
+   instance->profile_counts[instance->memory_size].flags = 1;
    instance->em = em;
 }
 
@@ -27,7 +37,7 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
    if (pc >= instance->profile_min && pc <= instance->profile_max) {
       addr = pc & 0xffff;
    } else {
-      addr = OTHER_CONTEXT;
+      addr = instance->memory_size;
    }
    instance->profile_counts[addr].instructions++;
    instance->profile_counts[addr].cycles += num_cycles;
@@ -57,11 +67,11 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
 
 static void p_done(void *ptr) {
    profiler_block_t *instance = (profiler_block_t *)ptr;
-   address_t block_counts[OTHER_CONTEXT + 1];
-   memset((void *)block_counts, 0, sizeof(block_counts));
-   int current_block = OTHER_CONTEXT;
+   address_t *block_counts = calloc(instance->memory_size + 1, sizeof(address_t));
+
+   int current_block = instance->memory_size;
    int addr;
-   for (addr = 0; addr <= OTHER_CONTEXT; addr++) {
+   for (addr = 0; addr <= instance->memory_size; addr++) {
       if (instance->profile_counts[addr].flags) {
          current_block = addr;
          block_counts[current_block].flags = instance->profile_counts[addr].flags;
@@ -70,7 +80,7 @@ static void p_done(void *ptr) {
       block_counts[current_block].cycles += instance->profile_counts[addr].cycles;
       block_counts[current_block].instructions += instance->profile_counts[addr].instructions;
    }
-   profiler_output_helper(block_counts, 0, 1, instance->em);
+   profiler_output_helper(block_counts, 0, 1, instance->em, instance->memory_size);
 }
 
 void *profiler_block_create(char *arg) {
@@ -83,7 +93,7 @@ void *profiler_block_create(char *arg) {
    instance->profiler.profile_instruction = p_profile_instruction;
    instance->profiler.done                = p_done;
    instance->profile_min                  = 0x0000;
-   instance->profile_max                  = 0xffff;
+   instance->profile_max                  = INT_MAX;
 
    if (arg && strlen(arg) > 0) {
       char *min    = strtok(arg, ",");

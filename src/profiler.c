@@ -12,6 +12,7 @@ extern profiler_t *profiler_call_create(char *arg);
 
 static profiler_t *active_list[MAX_PROFILERS] = { NULL } ;
 
+//TODO: pass memory_size in args?
 void profiler_parse_opt(int key, char *arg, struct argp_state *state) {
 static int active_count = 0;
    switch (key) {
@@ -39,10 +40,10 @@ static int active_count = 0;
    }
 }
 
-void profiler_init(cpu_emulator_t *em) {
+void profiler_init(cpu_emulator_t *em, int mem_size) {
    profiler_t **pp = active_list;
    while (*pp) {
-      (*pp)->init(*pp, em);
+      (*pp)->init(*pp, em, mem_size);
       pp++;
    }
 }
@@ -66,7 +67,7 @@ void profiler_done() {
    }
 }
 
-void profiler_output_helper(address_t *profile_counts, int show_bars, int show_other, cpu_emulator_t *em) {
+void profiler_output_helper(address_t *profile_counts, int show_bars, int show_other, cpu_emulator_t *em, int memory_size) {
    address_t      *ptr;
 
    uint32_t   max_cycles = 0;
@@ -80,7 +81,7 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
 
    ptr = profile_counts;
 
-   for (int addr = 0; addr <= OTHER_CONTEXT; addr++) {
+   for (int addr = 0; addr <= memory_size; addr++) {
       if (ptr->cycles > max_cycles) {
          max_cycles = ptr->cycles;
       }
@@ -104,7 +105,7 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
    bar_scale = (double) BAR_WIDTH / (double) max_cycles;
 
    ptr = profile_counts;
-   for (int addr = 0; addr <= OTHER_CONTEXT; addr++) {
+   for (int addr = 0; addr <= memory_size; addr++) {
       char *name = symbol_lookup(addr);
       if (name) {
          printf("\n%s\n", name);
@@ -112,7 +113,7 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
       if (ptr->cycles) {
          double percent = 100.0 * (ptr->cycles) / (double) total_cycles;
          total_percent += percent;
-         if (addr == OTHER_CONTEXT) {
+         if (addr == memory_size) {
             printf("****");
          } else {
             printf("%04x", addr);

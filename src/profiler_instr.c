@@ -9,20 +9,30 @@ typedef struct {
    profiler_t profiler;
    int profile_min;
    int profile_max;
+   int memory_size;
    int profile_bucket;
-   address_t profile_counts[OTHER_CONTEXT + 1];
+   address_t *profile_counts;
    cpu_emulator_t *em;
 } profiler_instr_t;
 
-static void p_init(void *ptr, cpu_emulator_t *em) {
+static void p_init(void *ptr, cpu_emulator_t *em, int memory_size) {
    profiler_instr_t *instance = (profiler_instr_t *)ptr;
-   memset((void *)instance->profile_counts, 0, sizeof(instance->profile_counts));
+
+   // calloc zeroes the array here, hopefully avoiding page commits
+   instance->profile_counts = (address_t *)calloc(memory_size + 1, sizeof(address_t));
+
+   instance->memory_size                  = memory_size;
+   if (instance->profile_max >= instance->memory_size)
+      instance->profile_max = instance->memory_size - 1;
+   if (instance->profile_min >= instance->memory_size)
+      instance->profile_min = instance->memory_size - 1;
+
    instance->em = em;
 }
 
 static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op2, int num_cycles) {
    profiler_instr_t *instance = (profiler_instr_t *)ptr;
-   int bucket = OTHER_CONTEXT;
+   int bucket = instance->memory_size;
    if (pc >= instance->profile_min && pc <= instance->profile_max) {
       if (instance->profile_bucket < 2) {
          bucket = pc & 0xffff;
@@ -36,7 +46,7 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
 
 static void p_done(void *ptr) {
    profiler_instr_t *instance = (profiler_instr_t *)ptr;
-   profiler_output_helper(instance->profile_counts, 1, 0, instance->em);
+   profiler_output_helper(instance->profile_counts, 1, 0, instance->em, instance->memory_size);
 }
 
 void *profiler_instr_create(char *arg) {
@@ -49,7 +59,7 @@ void *profiler_instr_create(char *arg) {
    instance->profiler.profile_instruction = p_profile_instruction;
    instance->profiler.done                = p_done;
    instance->profile_min                  = 0x0000;
-   instance->profile_max                  = 0xffff;
+   instance->profile_max                  = INT_MAX;
    instance->profile_bucket               = 1;
 
    if (arg && strlen(arg) > 0) {

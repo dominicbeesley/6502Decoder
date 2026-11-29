@@ -1973,7 +1973,7 @@ int main(int argc, char *argv[]) {
    em->init(&arguments);
 
    if (arguments.profile) {
-      profiler_init(em);
+      profiler_init(em, memory_size);
    }
 
    FILE *stream;

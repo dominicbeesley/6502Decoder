@@ -26,6 +26,7 @@ typedef struct call_stack {
 
 typedef struct {
    profiler_t profiler;
+   int memory_size;
    void *root;
    call_stack_t *current;
    int profile_enabled;
@@ -60,8 +61,11 @@ static int compare_nodes(const void *av, const void *bv) {
    return ret;
 }
 
-static void p_init(void *ptr, cpu_emulator_t *em) {
+static void p_init(void *ptr, cpu_emulator_t *em, int memory_size) {
    profiler_call_t *instance = (profiler_call_t *)ptr;
+
+   instance->memory_size = memory_size;
+
    call_stack_t *root_context = (call_stack_t *)malloc(sizeof(call_stack_t));
    root_context->index = 0;
    root_context->cycle_count = 0;
@@ -120,7 +124,7 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
          instance->current = instance->current->parent;
       } else {
          printf("warning: call stack underflowed, re-initialize call graph\n");
-         p_init(ptr, instance->em);
+         p_init(ptr, instance->em, instance->memory_size);
       }
    }
 }
