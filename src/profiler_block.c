@@ -35,7 +35,7 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
    profiler_block_t *instance = (profiler_block_t *)ptr;
    int addr;
    if (pc >= instance->profile_min && pc <= instance->profile_max) {
-      addr = pc & 0xffff;
+      addr = pc & (instance -> memory_size - 1);
    } else {
       addr = instance->memory_size;
    }
@@ -50,15 +50,15 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
    }
    if (opcode == 0x20) {
       // Note the destination of JSR <abs>
-      addr = (op2 << 8 | op1) & 0xffff;
+      addr = (op2 << 8 | op1) & (instance->memory_size - 1);
       instance->profile_counts[addr].flags |= FLAG_JSR;
    } else if (opcode == 0x4c) {
       // Note the destination of JMP <abs>
-      addr = (op2 << 8 | op1) & 0xffff;
+      addr = (op2 << 8 | op1) & (instance->memory_size - 1);
       instance->profile_counts[addr].flags |= FLAG_JMP;
    } else if (pc >= 0 && (((opcode & 0x1f) == 0x10) || (opcode == 0x80))) {
       // Note the destination of Bxx <rel>
-      addr = ((pc + 2) + ((int8_t)(op1))) & 0xffff;
+      addr = ((pc + 2) + ((int8_t)(op1))) & (instance->memory_size - 1);
       instance->profile_counts[addr  ].flags |= addr < pc ? FLAG_BB_TAKEN : FLAG_FB_TAKEN;
       instance->profile_counts[pc + 2].flags |= addr < pc ? FLAG_BB_NOT_TAKEN : FLAG_FB_NOT_TAKEN;
    }

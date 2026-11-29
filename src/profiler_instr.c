@@ -35,9 +35,9 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
    int bucket = instance->memory_size;
    if (pc >= instance->profile_min && pc <= instance->profile_max) {
       if (instance->profile_bucket < 2) {
-         bucket = pc & 0xffff;
+         bucket = pc & (instance->memory_size - 1);
       } else {
-         bucket = ((pc & 0xffff) / instance->profile_bucket) * instance->profile_bucket;
+         bucket = ((pc & (instance->memory_size - 1)) / instance->profile_bucket) * instance->profile_bucket;
       }
    }
    instance->profile_counts[bucket].instructions++;

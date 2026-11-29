@@ -114,17 +114,34 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
          double percent = 100.0 * (ptr->cycles) / (double) total_cycles;
          total_percent += percent;
          if (addr == memory_size) {
-            printf("****");
+            if (memory_size > 0x10000)
+               printf("******");
+            else
+               printf("****");
          } else {
-            printf("%04x", addr);
+            if (memory_size > 0x10000)
+               printf("%06x", addr);
+            else
+               printf("%04x", addr);
             if (em) {
                instruction_t instruction;
                instruction.pc     = addr;
-               instruction.opcode = em->read_memory(addr);
+               int op = em->read_memory(addr);
+               instruction.opcode = (uint8_t)op;
                instruction.op1    = em->read_memory(addr + 1);
                instruction.op2    = em->read_memory(addr + 2);
-               int n = em->disassemble(buffer, &instruction);
-               printf(" %s", buffer);
+               instruction.op3    = em->read_memory(addr + 3);
+
+               instruction.opcount = 0;    // TODO: Ask Hoglet how to feed this through, if its worth it?
+
+               int n;
+               if (op >= 0) {
+                  n = em->disassemble(buffer, &instruction);
+                  printf(" %s", buffer);
+               } else {
+                  n = 3;
+                  printf("???");
+               }
                for (int i = n; i < 12; i++) {
                   putchar(' ');
                }
