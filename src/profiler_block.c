@@ -10,18 +10,21 @@ typedef struct {
    int profile_min;
    int profile_max;
    int memory_size;
+   int c816;
    address_t *profile_counts;
    int last_opcode;
    cpu_emulator_t *em;
 } profiler_block_t;
 
-static void p_init(void *ptr, cpu_emulator_t *em, int memory_size) {
+static void p_init(void *ptr, cpu_emulator_t *em, int memory_size, int c816) {
    profiler_block_t *instance = (profiler_block_t *)ptr;
 
    // calloc zeroes the array here, hopefully avoiding page commits
    instance->profile_counts = (address_t *)calloc(memory_size + 1, sizeof(address_t));
 
-   instance->memory_size                  = memory_size;
+   instance->memory_size = memory_size;
+   instance->c816 = c816;
+
    if (instance->profile_max >= instance->memory_size)
       instance->profile_max = instance->memory_size - 1;
    if (instance->profile_min >= instance->memory_size)
@@ -31,7 +34,7 @@ static void p_init(void *ptr, cpu_emulator_t *em, int memory_size) {
    instance->em = em;
 }
 
-static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op2, int num_cycles) {
+static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op2, int op3, int num_cycles) {
    profiler_block_t *instance = (profiler_block_t *)ptr;
    int addr;
    if (pc >= instance->profile_min && pc <= instance->profile_max) {
@@ -47,20 +50,45 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
       instance->profile_counts[addr].flags |= FLAG_JMP_IND;
    } else if (instance->last_opcode == 0x7c) {
       instance->profile_counts[addr].flags |= FLAG_JMP_INDX;
+   } else if (instance->last_opcode == 0xdc && instance->c816) {
+      //TODO: Ask Hoglet - separate flag for JML []?
+      instance->profile_counts[addr].flags |= FLAG_JMP_INDX;
+   } else if (instance->last_opcode == 0xfc && instance->c816) {
+      //TODO: Ask Hoglet - separate flag for JSR (a,X)?
+      instance->profile_counts[addr].flags |= FLAG_JMP_INDX;
    }
    if (opcode == 0x20) {
       // Note the destination of JSR <abs>
-      addr = (op2 << 8 | op1) & (instance->memory_size - 1);
+      if (!instance->c816 || pc >= 0) {
+         addr = ((pc & 0xFF0000) | op2 << 8 | op1) & (instance->memory_size - 1);
+         instance->profile_counts[addr].flags |= FLAG_JSR;
+      }
+   } else if (instance->c816 && opcode == 0x22) {
+      // Note the destination of JSL <long>
+      addr = (op3 << 16 | op2 << 8 | op1) & (instance->memory_size - 1);
       instance->profile_counts[addr].flags |= FLAG_JSR;
    } else if (opcode == 0x4c) {
       // Note the destination of JMP <abs>
-      addr = (op2 << 8 | op1) & (instance->memory_size - 1);
+      if (!instance->c816 || pc >= 0) {
+         addr = ((pc & 0xFF0000) | op2 << 8 | op1) & (instance->memory_size - 1);
+         instance->profile_counts[addr].flags |= FLAG_JMP;
+      }
+   } else if (instance->c816 && opcode == 0x5c) {
+      // Note the destination of JML <long>
+      addr = (op1 + (op2 << 8) + (op3 << 16)) & (instance->memory_size - 1);
       instance->profile_counts[addr].flags |= FLAG_JMP;
    } else if (pc >= 0 && (((opcode & 0x1f) == 0x10) || (opcode == 0x80))) {
       // Note the destination of Bxx <rel>
-      addr = ((pc + 2) + ((int8_t)(op1))) & (instance->memory_size - 1);
-      instance->profile_counts[addr  ].flags |= addr < pc ? FLAG_BB_TAKEN : FLAG_FB_TAKEN;
-      instance->profile_counts[pc + 2].flags |= addr < pc ? FLAG_BB_NOT_TAKEN : FLAG_FB_NOT_TAKEN;
+      int offs = 2 + ((int8_t)(op1)); // calculate offs separately for BB/FB as it might wrap
+      addr = pc_add(pc, offs) & (instance->memory_size - 1);
+      instance->profile_counts[addr  ].flags |= offs < 0 ? FLAG_BB_TAKEN : FLAG_FB_TAKEN;
+      instance->profile_counts[pc_add(pc, 2)].flags |= offs < 0 ? FLAG_BB_NOT_TAKEN : FLAG_FB_NOT_TAKEN;
+   } else if (pc >=0 && instance->c816 && opcode == 0x82) {
+      //BRL
+      int offs = 3 + (int16_t)(op1 + (op2 << 8)); // calculate offs separately for BB/FB as it might wrap
+      addr = pc_add(pc, offs) & (instance->memory_size - 1);
+      instance->profile_counts[addr  ].flags |= offs < 0 ? FLAG_BB_TAKEN : FLAG_FB_TAKEN;
+      instance->profile_counts[pc_add(pc, 3)].flags |= offs < 0 ? FLAG_BB_NOT_TAKEN : FLAG_FB_NOT_TAKEN;
    }
    instance->last_opcode = opcode;
 }

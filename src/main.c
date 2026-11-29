@@ -994,7 +994,7 @@ static int analyze_instruction(sample_t *sample_q, int num_samples, int rst_seen
          prof_pc |= instruction.pb << 16;
       }
 
-      profiler_profile_instruction(prof_pc, instruction.opcode, instruction.op1, instruction.op2, real_cycles);
+      profiler_profile_instruction(prof_pc, instruction.opcode, instruction.op1, instruction.op2, instruction.op3, real_cycles);
    }
 
    int fail = em->get_and_clear_fail();
@@ -1981,7 +1981,7 @@ int main(int argc, char *argv[]) {
    em->init(&arguments);
 
    if (arguments.profile) {
-      profiler_init(em, memory_size);
+      profiler_init(em, memory_size, c816);
    }
 
    FILE *stream;

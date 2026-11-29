@@ -10,18 +10,20 @@ typedef struct {
    int profile_min;
    int profile_max;
    int memory_size;
+   int c816;
    int profile_bucket;
    address_t *profile_counts;
    cpu_emulator_t *em;
 } profiler_instr_t;
 
-static void p_init(void *ptr, cpu_emulator_t *em, int memory_size) {
+static void p_init(void *ptr, cpu_emulator_t *em, int memory_size, int c816) {
    profiler_instr_t *instance = (profiler_instr_t *)ptr;
 
    // calloc zeroes the array here, hopefully avoiding page commits
    instance->profile_counts = (address_t *)calloc(memory_size + 1, sizeof(address_t));
 
-   instance->memory_size                  = memory_size;
+   instance->memory_size = memory_size;
+   instance->c816 = c816;
    if (instance->profile_max >= instance->memory_size)
       instance->profile_max = instance->memory_size - 1;
    if (instance->profile_min >= instance->memory_size)
@@ -30,7 +32,7 @@ static void p_init(void *ptr, cpu_emulator_t *em, int memory_size) {
    instance->em = em;
 }
 
-static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op2, int num_cycles) {
+static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op2, int op3, int num_cycles) {
    profiler_instr_t *instance = (profiler_instr_t *)ptr;
    int bucket = instance->memory_size;
    if (pc >= instance->profile_min && pc <= instance->profile_max) {

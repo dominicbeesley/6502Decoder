@@ -35,20 +35,22 @@ typedef struct {
 typedef struct {
    const char *name;
    const char *arg;
-   void                (*init)(void *ptr, cpu_emulator_t *em, int mem_size);
-   void (*profile_instruction)(void *ptr, int pc, int opcode, int op1, int op2, int num_cycles);
+   void                (*init)(void *ptr, cpu_emulator_t *em, int mem_size, int c816);
+   void (*profile_instruction)(void *ptr, int pc, int opcode, int op1, int op2, int op3, int num_cycles);
    void                (*done)(void *ptr);
 } profiler_t;
 
 // Public methods, called from main program
 
 void profiler_parse_opt(int key, char *arg, struct argp_state *state);
-void profiler_init(cpu_emulator_t *em, int memory_size);
-void profiler_profile_instruction(int pc, int opcode, int op1, int op2, int num_cycles);
+void profiler_init(cpu_emulator_t *em, int memory_size, int c816);
+void profiler_profile_instruction(int pc, int opcode, int op1, int op2, int op3, int num_cycles);
 void profiler_done();
 
 // Helper methods, for use by profiler implementations
 
 void profiler_output_helper(address_t *profile_counts, int show_bars, int show_other, cpu_emulator_t *em, int memory_size);
+
+int pc_add(int addr, int n);
 
 #endif

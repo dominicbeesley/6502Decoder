@@ -44,18 +44,18 @@ static int active_count = 0;
    }
 }
 
-void profiler_init(cpu_emulator_t *em, int mem_size) {
+void profiler_init(cpu_emulator_t *em, int mem_size, int c816) {
    profiler_t **pp = active_list;
    while (*pp) {
-      (*pp)->init(*pp, em, mem_size);
+      (*pp)->init(*pp, em, mem_size, c816);
       pp++;
    }
 }
 
-void profiler_profile_instruction(int pc, int opcode, int op1, int op2, int num_cycles) {
+void profiler_profile_instruction(int pc, int opcode, int op1, int op2, int op3, int num_cycles) {
    profiler_t **pp = active_list;
    while (*pp) {
-      (*pp)->profile_instruction(*pp, pc, opcode, op1, op2, num_cycles);
+      (*pp)->profile_instruction(*pp, pc, opcode, op1, op2, op3, num_cycles);
       pp++;
    }
 }
@@ -143,8 +143,8 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
                   n = em->disassemble(buffer, &instruction);
                   printf(" %s", buffer);
                } else {
-                  n = 3;
-                  printf("???");
+                  n = 4;
+                  printf(" ???");
                }
                for (int i = n; i < 12; i++) {
                   putchar(' ');
