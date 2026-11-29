@@ -12,7 +12,11 @@ extern profiler_t *profiler_call_create(char *arg);
 
 static profiler_t *active_list[MAX_PROFILERS] = { NULL } ;
 
-//TODO: pass memory_size in args?
+//model 65816 intra-bank wrap, ignored on 16-bits
+int pc_add(int addr, int n) {
+   return (addr & 0xFF0000) | ((addr + n) & 0xFFFF);
+}
+
 void profiler_parse_opt(int key, char *arg, struct argp_state *state) {
 static int active_count = 0;
    switch (key) {
@@ -128,9 +132,9 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
                instruction.pc     = addr;
                int op = em->read_memory(addr);
                instruction.opcode = (uint8_t)op;
-               instruction.op1    = em->read_memory(addr + 1);
-               instruction.op2    = em->read_memory(addr + 2);
-               instruction.op3    = em->read_memory(addr + 3);
+               instruction.op1    = em->read_memory(pc_add(addr, 1)) ;
+               instruction.op2    = em->read_memory(pc_add(addr, 2)) ;
+               instruction.op3    = em->read_memory(pc_add(addr, 3)) ;
 
                instruction.opcount = 0;    // TODO: Ask Hoglet how to feed this through, if its worth it?
 
