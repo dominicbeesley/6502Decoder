@@ -28,6 +28,7 @@ typedef struct {
    profiler_t profiler;
    int memory_size;
    int c816;
+   int last_opcode;   
    void *root;
    call_stack_t *current;
    int profile_enabled;
@@ -83,42 +84,57 @@ static void p_init(void *ptr, cpu_emulator_t *em, int memory_size, int c816) {
    my_em = em;
 }
 
+static void add_call(profiler_call_t *instance, int addr) {
+   // TODO: What about interrupts
+   if (instance->current->index < CALL_STACK_SIZE) {
+#if DEBUG
+      printf("*** pushing %04x to %d\n", addr, current->index);
+#endif
+      // Create a new child node, in case it's not already in the tree
+      call_stack_t *child = (call_stack_t *) malloc(sizeof(call_stack_t));
+      memcpy((void*) child, (void *)(instance->current), sizeof(call_stack_t));
+      child->stack[child->index] = addr;
+      child->index++;
+      child->parent = instance->current;
+      child->cycle_count = 0;
+      child->call_count = 0;
+      instance->current = *(call_stack_t **)ttsearch(child, &instance->root, compare_nodes);
+      // If the child already existed, then free the just created node
+      if (instance->current != child) {
+         free(child);
+      }
+      instance->current->call_count++;
+   } else {
+      printf("warning: call stack overflowed, disabling further profiling\n");
+      for (int i = 0; i < instance->current->index; i++) {
+         printf("warning: stack[%3d] = %04x\n", i, instance->current->stack[i]);
+      }
+      instance->profile_enabled = 0;
+   }
+}
+
 static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op2, int op3, int num_cycles) {
    profiler_call_t *instance = (profiler_call_t *)ptr;
    if (!instance->profile_enabled) {
       return;
    }
    instance->current->cycle_count += num_cycles;
-   if (opcode == 0x20) {
-      // TODO: What about interrupts
-      if (instance->current->index < CALL_STACK_SIZE) {
-         int addr = (op2 << 8 | op1) & 0xffff;
-#if DEBUG
-         printf("*** pushing %04x to %d\n", addr, current->index);
-#endif
-         // Create a new child node, in case it's not already in the tree
-         call_stack_t *child = (call_stack_t *) malloc(sizeof(call_stack_t));
-         memcpy((void*) child, (void *)(instance->current), sizeof(call_stack_t));
-         child->stack[child->index] = addr;
-         child->index++;
-         child->parent = instance->current;
-         child->cycle_count = 0;
-         child->call_count = 0;
-         instance->current = *(call_stack_t **)ttsearch(child, &instance->root, compare_nodes);
-         // If the child already existed, then free the just created node
-         if (instance->current != child) {
-            free(child);
-         }
-         instance->current->call_count++;
-      } else {
-         printf("warning: call stack overflowed, disabling further profiling\n");
-         for (int i = 0; i < instance->current->index; i++) {
-            printf("warning: stack[%3d] = %04x\n", i, instance->current->stack[i]);
-         }
-         instance->profile_enabled = 0;
-      }
+
+   if (instance->c816 && instance->last_opcode == 0xFC) {
+      //c816 JSR(abs,X)
+      add_call(instance, pc);
    }
-   if (opcode == 0x60) {
+
+   //TODO: there may be merit in matching PER AAAA-1;BRx used in Communicator relocatable modules?
+   if (opcode == 0x20) {
+      int addr = ((pc & 0xFF0000) | (((op2 << 8) | op1) & 0xffff)) & (instance->memory_size - 1);
+      add_call(instance, addr);
+   } else if (instance->c816 && opcode == 0x22) {
+      //c816 JSL
+      int addr = ((op3 << 16) | (op2 << 8) | op1) & (instance->memory_size - 1);
+      add_call(instance, addr);
+   }else if ((opcode == 0x60) || (instance->c816 && opcode == 0x6B)) {
+      //TODO: should we check matching JSL/JSR?
       if (instance->current->parent) {
 #if DEBUG
          printf("*** popping %d\n", current->index);
@@ -129,9 +145,10 @@ static void p_profile_instruction(void *ptr, int pc, int opcode, int op1, int op
          p_init(ptr, instance->em, instance->memory_size, instance->c816);
       }
    }
+   instance->last_opcode = opcode;
 }
 
-static void print_node(const call_stack_t *node) {
+static void print_node(int c816, const call_stack_t *node) {
    int first = 1;
    double percent = 100.0 * (double) node->cycle_count / (double) total_cycles;
    total_percent += percent;
@@ -146,7 +163,10 @@ static void print_node(const call_stack_t *node) {
          if (name[0] == '.') name++;
          printf("%s", name);
       } else {
-         printf("%04X", node->stack[i]);
+         if (c816)
+            printf("%06X", node->stack[i]);
+         else
+            printf("%04X", node->stack[i]);
       }
    }
    printf("\n");
@@ -158,14 +178,19 @@ static void count_call_walker(const void *nodep, const TVISIT which, const int d
    }
 }
 
+static int _c816; //TODO: a bodge to avoid breaking in to musl_tsearch.h
+
 static void dump_call_walker(const void *nodep, const TVISIT which, const int depth) {
    if (which == tpostorder || which == tleaf) {
-      print_node(*(call_stack_t **)nodep);
+      print_node(_c816, *(call_stack_t **)nodep);
    }
 }
 
 static void p_done(void *ptr) {
    profiler_call_t *instance = (profiler_call_t *)ptr;
+
+   _c816 = instance->c816;
+
    total_cycles = 0;
    ttwalk(instance->root, count_call_walker);
    total_percent = 0;
