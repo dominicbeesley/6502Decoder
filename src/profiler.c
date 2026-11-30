@@ -143,7 +143,7 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
                   n = em->disassemble(buffer, &instruction);
                   printf(" %s", buffer);
                } else {
-                  n = 4;
+                  n = 3;
                   printf(" ???");
                }
                for (int i = n; i < 12; i++) {
