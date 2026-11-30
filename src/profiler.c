@@ -91,11 +91,11 @@ void profiler_output_helper(address_t *profile_counts, int show_bars, int show_o
       }
       total_cycles += ptr->cycles;
       total_instr += ptr->instructions;
-      if (em && ptr->cycles) {
+      if (em && ptr->cycles && addr < memory_size) {
          int opcode = em->read_memory(addr);
          // TODO: BRA (0x80) should only be counted on the C02/C816
          if (((opcode & 0x1f) == 0x10) || (opcode == 0x80)) {
-            int offset = em->read_memory(addr + 1);
+            int offset = em->read_memory(pc_add(addr, 1) & (memory_size - 1));
             // Is the target in a different page?
             if (((addr + 2) & 0xff00) != ((addr + 2 + (int8_t)offset) & 0xff00)) {
                // A small amount of maths gives us the cycles that could be saved if the branch were in the same page
